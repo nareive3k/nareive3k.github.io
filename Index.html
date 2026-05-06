@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speed Test</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #080f1a;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      overflow-x: hidden;
+    }
+
+    /* Фоновый градиент */
+    .bg-glow {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 500px; height: 500px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(56,189,248,0.08) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      width: 100%;
+      max-width: 400px;
+    }
+
+    /* Заголовок */
+    .title {
+      text-align: center;
+    }
+    .title h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+    .title h1 span { color: #38bdf8; }
+    .title p {
+      color: #475569;
+      font-size: 12px;
+      margin-top: 4px;
+      letter-spacing: 1px;
+    }
+
+    /* Спидометр */
+    .speedometer-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #speedometer { overflow: visible; }
+
+    .speed-display {
+      text-align: center;
+    }
+    .speed-value {
+      font-size: 52px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      letter-spacing: -2px;
+      transition: color 0.3s;
+    }
+    .speed-unit {
+      font-size: 16px;
+      color: #64748b;
+      margin-left: 4px;
+      font-weight: 400;
+    }
+    .phase-label {
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 6px;
+      letter-spacing: 1px;
+      min-height: 18px;
+      transition: color 0.3s;
+    }
+    .phase-label.active { color: #38bdf8; }
+
+    /* Прогресс */
+    .progress-bar-wrap {
+      width: 240px;
+      height: 2px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .progress-bar-wrap.visible { opacity: 1; }
+    .progress-bar {
+      height: 100%;
+      border-radius: 999px;
+      width: 0%;
+      transition: width 0.2s linear;
+      background: #38bdf8;
+      box-shadow: 0 0 8px #38bdf8;
+    }
+
+    /* Пинг-анимация */
+    .ping-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 80px; height: 80px;
+      position: relative;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .ping-wrap.visible { opacity: 1; }
+    .ping-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid rgba(56,189,248,0.4);
+      animation: pingAnim 1.2s ease-out infinite;
+    }
+    .ping-ring:nth-child(1) { width: 80px; height: 80px; }
+    .ping-ring:nth-child(2) { width: 55px; height: 55px; animation-delay: 0.3s; }
+    .ping-icon {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: rgba(56,189,248,0.1);
+      border: 1px solid #38bdf8;
+      display: flex; align-items: center; justify-content: center;
+      position: relative; z-index: 1;
+    }
+    @keyframes pingAnim {
+      0%   { transform: scale(0.5); opacity: 1; }
+      100% { transform: scale(1.2); opacity: 0; }
+    }
+
+    /* Карточки результатов */
+    .results-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .result-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 14px 12px;
+      border-radius: 18px;
+      border: 1px solid #1e293b;
+      background: rgba(15,23,42,0.5);
+      transition: border-color 0.5s, background 0.5s;
+    }
+    .result-card.active-ping   { border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.05); }
+    .result-card.active-jitter { border-color: rgba(251,191,36,0.35); background: rgba(251,191,36,0.05); }
+    .result-card.active-down   { border-color: rgba(56,189,248,0.35); background: rgba(56,189,248,0.05); }
+    .result-card.active-up     { border-color: rgba(167,139,250,0.35); background: rgba(167,139,250,0.05); }
+
+    .card-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: #475569;
+      display: flex; align-items: center; gap: 5px;
+    }
+    .card-label svg { flex-shrink: 0; }
+    .card-value {
+      font-size: 26px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #475569;
+      transition: color 0.4s;
+    }
+    .card-value.ping-color   { color: #34d399; }
+    .card-value.jitter-color { color: #fbbf24; }
+    .card-value.down-color   { color: #38bdf8; }
+    .card-value.up-color     { color: #a78bfa; }
+    .card-unit {
+      font-size: 11px;
+      color: #334155;
+    }
+
+    /* Кнопка */
+    .btn-wrap { width: 100%; display: flex; justify-content: center; }
+
+    button {
+      width: 180px;
+      height: 48px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      transition: background 0.3s, transform 0.1s, box-shadow 0.3s;
+      position: relative;
+      overflow: hidden;
+    }
+    button:active { transform: scale(0.97); }
+
+    button.btn-start {
+      background: #38bdf8;
+      color: #080f1a;
+      box-shadow: 0 0 24px rgba(56,189,248,0.3);
+    }
+    button.btn-start:hover { background: #7dd3fc; }
+
+    button.btn-stop {
+      background: transparent;
+      color: #64748b;
+      border: 1px solid #334155;
+    }
+    button.btn-stop:hover { border-color: #f87171; color: #f87171; }
+
+    .shimmer {
+      position: absolute;
+      top: 0; left: -100%;
+      width: 100%; height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent);
+      animation: shimmer 2.5s infinite;
+    }
+    @keyframes shimmer {
+      0%   { left: -100%; }
+      100% { left: 200%; }
+    }
+
+    /* Ошибка */
+    .error-msg {
+      color: #f87171;
+      font-size: 13px;
+      text-align: center;
+      background: rgba(248,113,113,0.08);
+      border: 1px solid rgba(248,113,113,0.2);
+      border-radius: 14px;
+      padding: 12px 16px;
+      width: 100%;
+      display: none;
+    }
+    .error-msg.visible { display: block; }
+
+    .footer {
+      color: #1e293b;
+      font-size: 11px;
+      text-align: center;
+    }
+
+    /* Needle animation */
+    #needle { transition: transform 0.15s linear; }
+  </style>
+</head>
+<body>
+
+<div class="bg-glow"></div>
+
+<div class="container">
+
+  <!-- Заголовок -->
+  <div class="title">
+    <h1>Speed<span>Test</span></h1>
+    <p>ЗАМЕР СКОРОСТИ ИНТЕРНЕТА</p>
+  </div>
+
+  <!-- Спидометр -->
+  <div class="speedometer-wrap">
+    <svg id="speedometer" width="260" height="230" viewBox="0 0 260 250">
+      <!-- Фоновая дуга -->
+      <path id="arc-bg" fill="none" stroke="#1e293b" stroke-width="10" stroke-linecap="round"/>
+      <!-- Прогресс дуга -->
+      <path id="arc-progress" fill="none" stroke="#38bdf8" stroke-width="10" stroke-linecap="round" style="filter:drop-shadow(0 0 6px rgba(56,189,248,0.7))"/>
+      <!-- Засечки -->
+      <g id="ticks"></g>
+      <!-- Стрелка -->
+      <line id="needle" x1="130" y1="145" x2="130" y2="65" stroke="white" stroke-width="2.5" stroke-linecap="round"
+        style="transform-origin: 130px 145px; transform: rotate(0deg)"/>
+      <!-- Центр -->
+      <circle cx="130" cy="145" r="6" fill="white"/>
+      <circle cx="130" cy="145" r="3" fill="#0f172a"/>
+      <!-- Метки скорости -->
+      <g id="speed-labels" font-size="9" fill="#334155" text-anchor="middle" font-family="-apple-system,sans-serif"></g>
+    </svg>
+
+    <div class="speed-display">
+      <span class="speed-value" id="speed-val">0</span><span class="speed-unit">Mbps</span>
+      <div class="phase-label" id="phase-label">Готов к тесту</div>
+    </div>
+
+    <div class="progress-bar-wrap" id="progress-wrap">
+      <div class="progress-bar" id="progress-bar"></div>
+    </div>
+  </div>
+
+  <!-- Пинг-визуализатор -->
+  <div class="ping-wrap" id="ping-wrap">
+    <div class="ping-ring"></div>
+    <div class="ping-ring"></div>
+    <div class="ping-icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.5">
+        <path d="M1 6l7 6-7 6"/><path d="M9 12h14"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Карточки результатов -->
+  <div class="results-grid">
+    <div class="result-card" id="card-ping">
+      <div class="card-label">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l2 2"/></svg>
+        Пинг
+      </div>
+      <div class="card-value" id="val-ping">—</div>
+      <div class="card-unit">ms</div>
+    </div>
+    <div class="result-card" id="card-jitter">
+      <div class="card-label">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.5"><path d="M2 12h4l3-8 4 16 3-8h6"/></svg>
+        Джиттер
+      </div>
+      <div class="card-value" id="val-jitter">—</div>
+      <div class="card-unit">ms</div>
+    </div>
+    <div class="result-card" id="card-down">
+      <div class="card-label">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.5"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+        Скачивание
+      </div>
+      <div class="card-value" id="val-down">—</div>
+      <div class="card-unit">Mbps</div>
+    </div>
+    <div class="result-card" id="card-up">
+      <div class="card-label">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2.5"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        Загрузка
+      </div>
+      <div class="card-value" id="val-up">—</div>
+      <div class="card-unit">Mbps</div>
+    </div>
+  </div>
+
+  <!-- Ошибка -->
+  <div class="error-msg" id="error-msg"></div>
+
+  <!-- Кнопка -->
+  <div class="btn-wrap">
+    <button class="btn-start" id="main-btn" onclick="handleBtn()">
+      <span class="shimmer"></span>
+      <span id="btn-label">Начать тест</span>
+    </button>
+  </div>
+
+  <div class="footer">Использует Cloudflare Speed Test API</div>
+</div>
+
+<script>
+// ─── Константы ───────────────────────────────────────────────
+const CX = 130, CY = 145, R = 100;
+const ARC_DEG = 250;
+const START_DEG = 145; // начало дуги (левый низ)
+const PING_ROUNDS = 12;
+const DOWNLOAD_BYTES = 25 * 1024 * 1024;
+const UPLOAD_BYTES   =  5 * 1024 * 1024;
+const MAX_SPEED = 500; // Mbps для спидометра
+
+// ─── Состояние ───────────────────────────────────────────────
+let phase = 'idle';
+let abortController = null;
+let animFrame = null;
+let displaySpeed = 0;
+let targetSpeed  = 0;
+
+// ─── SVG-утилиты ─────────────────────────────────────────────
+const toRad = d => d * Math.PI / 180;
+const px = (cx, cy, r, deg) => [cx + r * Math.cos(toRad(deg)), cy + r * Math.sin(toRad(deg))];
+
+function arcPath(fromDeg, toDeg, large) {
+  const [x1,y1] = px(CX,CY,R,fromDeg);
+  const [x2,y2] = px(CX,CY,R,toDeg);
+  return `M ${x1} ${y1} A ${R} ${R} 0 ${large?1:0} 1 ${x2} ${y2}`;
+}
+
+function initSpeedometer() {
+  const endDeg = START_DEG + ARC_DEG;
+  document.getElementById('arc-bg').setAttribute('d', arcPath(START_DEG, endDeg, true));
+
+  // Засечки
+  const g = document.getElementById('ticks');
+  const TICKS = 11;
+  for (let i = 0; i < TICKS; i++) {
+    const deg = START_DEG + (i / (TICKS - 1)) * ARC_DEG;
+    const major = i % 5 === 0;
+    const r1 = major ? 0.80 : 0.84;
+    const r2 = major ? 0.91 : 0.91;
+    const [x1,y1] = px(CX,CY,R*r1,deg);
+    const [x2,y2] = px(CX,CY,R*r2,deg);
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',x1); line.setAttribute('y1',y1);
+    line.setAttribute('x2',x2); line.setAttribute('y2',y2);
+    line.setAttribute('stroke', major ? '#334155' : '#1e293b');
+    line.setAttribute('stroke-width', major ? 2 : 1);
+    g.appendChild(line);
+  }
+
+  // Метки
+  const labels = document.getElementById('speed-labels');
+  const labelVals = [0, 50, 100, 200, 500];
+  labelVals.forEach(v => {
+    const pct = Math.min(v / MAX_SPEED, 1);
+    const deg = START_DEG + pct * ARC_DEG;
+    const [lx,ly] = px(CX,CY,R*0.68,deg);
+    const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x',lx); t.setAttribute('y',ly+3);
+    t.textContent = v >= 1000 ? (v/1000)+'G' : v;
+    labels.appendChild(t);
+  });
+
+  // Скрыть arc-progress изначально
+  document.getElementById('arc-progress').setAttribute('d','');
+}
+
+function setNeedle(mbps) {
+  const pct = Math.min(mbps / MAX_SPEED, 1);
+  const deg = START_DEG + pct * ARC_DEG;
+  document.getElementById('needle').style.transform = `rotate(${deg - START_DEG}deg)`;
+
+  // Дуга прогресса
+  const progressEnd = START_DEG + pct * ARC_DEG;
+  if (pct > 0.001) {
+    const large = (pct * ARC_DEG) > 180;
+    document.getElementById('arc-progress').setAttribute('d', arcPath(START_DEG, progressEnd, large));
+  } else {
+    document.getElementById('arc-progress').setAttribute('d','');
+  }
+}
+
+// ─── Анимация числа ──────────────────────────────────────────
+function animateSpeed() {
+  const diff = targetSpeed - displaySpeed;
+  if (Math.abs(diff) < 0.05) {
+    displaySpeed = targetSpeed;
+  } else {
+    displaySpeed += diff * 0.12;
+  }
+  document.getElementById('speed-val').textContent = displaySpeed.toFixed(1);
+  setNeedle(displaySpeed);
+  animFrame = requestAnimationFrame(animateSpeed);
+}
+
+function setTargetSpeed(v) {
+  targetSpeed = v;
+}
+
+// ─── UI-хелперы ──────────────────────────────────────────────
+function setPhaseLabel(text, active=false) {
+  const el = document.getElementById('phase-label');
+  el.textContent = text;
+  el.className = 'phase-label' + (active ? ' active' : '');
+}
+
+function setProgress(pct, color='#38bdf8') {
+  const wrap = document.getElementById('progress-wrap');
+  const bar  = document.getElementById('progress-bar');
+  wrap.classList.toggle('visible', pct > 0 && pct < 1);
+  bar.style.width = (pct*100) + '%';
+  bar.style.background = color;
+  bar.style.boxShadow = `0 0 8px ${color}`;
+}
+
+function showPing(show) {
+  document.getElementById('ping-wrap').classList.toggle('visible', show);
+}
+
+function setArcColor(color) {
+  const arc = document.getElementById('arc-progress');
+  arc.setAttribute('stroke', color);
+  arc.style.filter = `drop-shadow(0 0 6px ${color}88)`;
+}
+
+function activateCard(id, colorClass) {
+  document.getElementById('card-'+id).className = 'result-card active-'+id;
+  document.getElementById('val-'+id).className  = 'card-value '+colorClass;
+}
+
+function setCardValue(id, val) {
+  document.getElementById('val-'+id).textContent = val !== null ? val : '—';
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-msg');
+  el.textContent = msg;
+  el.classList.toggle('visible', !!msg);
+}
+
+function setBtn(state) {
+  const btn   = document.getElementById('main-btn');
+  const label = document.getElementById('btn-label');
+  if (state === 'running') {
+    btn.className = 'btn-stop';
+    label.textContent = 'Остановить';
+    btn.querySelector('.shimmer').style.display = 'none';
+  } else {
+    btn.className = 'btn-start';
+    label.textContent = state === 'done' ? 'Повторить' : 'Начать тест';
+    btn.querySelector('.shimmer').style.display = '';
+  }
+}
+
+function resetUI() {
+  setCardValue('ping',   null);
+  setCardValue('jitter', null);
+  setCardValue('down',   null);
+  setCardValue('up',     null);
+  ['ping','jitter','down','up'].forEach(id => {
+    document.getElementById('card-'+id).className = 'result-card';
+    document.getElementById('val-'+id).className  = 'card-value';
+  });
+  setProgress(0);
+  showPing(false);
+  showError('');
+  setNeedle(0);
+  displaySpeed = 0;
+  targetSpeed  = 0;
+}
+
+// ─── Кнопка ──────────────────────────────────────────────────
+function handleBtn() {
+  if (phase === 'idle' || phase === 'done') {
+    runTest();
+  } else {
+    if (abortController) abortController.abort();
+  }
+}
+
+// ─── PING ─────────────────────────────────────────────────────
+async function measurePing(signal) {
+  const times = [];
+  showPing(true);
+  setArcColor('#38bdf8');
+
+  for (let i = 0; i < PING_ROUNDS; i++) {
+    const t0 = performance.now();
+    try {
+      await fetch(`https://speed.cloudflare.com/__down?bytes=1&r=${Math.random()}`, {
+        method: 'HEAD', cache: 'no-store', signal
+      });
+    } catch(e) {
+      if (e.name === 'AbortError') throw e;
+      // fallback — просто пробуем ещё раз без фетча
+    }
+    times.push(performance.now() - t0);
+    setProgress((i+1)/PING_ROUNDS);
+    await sleep(80);
+  }
+
+  showPing(false);
+  const sorted  = [...times].sort((a,b)=>a-b).slice(1,-1);
+  const avg     = sorted.reduce((s,v)=>s+v,0)/sorted.length;
+  const jitter  = sorted.reduce((s,v)=>s+Math.abs(v-avg),0)/sorted.length;
+  return { ping: avg, jitter };
+}
+
+// ─── DOWNLOAD ─────────────────────────────────────────────────
+async function measureDownload(signal) {
+  const url = `https://speed.cloudflare.com/__down?bytes=${DOWNLOAD_BYTES}&r=${Math.random()}`;
+  const t0 = performance.now();
+  let received = 0;
+
+  const resp = await fetch(url, { cache: 'no-store', signal });
+  if (!resp.body) throw new Error('No ReadableStream');
+
+  const reader = resp.body.getReader();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    received += value.byteLength;
+    const elapsed = (performance.now() - t0) / 1000;
+    const mbps = (received * 8) / (elapsed * 1e6);
+    setTargetSpeed(mbps);
+    setProgress(received / DOWNLOAD_BYTES, '#38bdf8');
+  }
+
+  const elapsed = (performance.now() - t0) / 1000;
+  return (received * 8) / (elapsed * 1e6);
+}
+
+// ─── UPLOAD ───────────────────────────────────────────────────
+function measureUpload(signal) {
+  return new Promise((resolve, reject) => {
+    const buf = new Uint8Array(UPLOAD_BYTES);
+    crypto.getRandomValues(buf.subarray(0, Math.min(65536, UPLOAD_BYTES)));
+    for (let i = 65536; i < UPLOAD_BYTES; i += 65536)
+      buf.copyWithin(i, 0, Math.min(65536, UPLOAD_BYTES - i));
+
+    const blob = new Blob([buf]);
+    const xhr  = new XMLHttpRequest();
+    const t0   = performance.now();
+
+    xhr.upload.addEventListener('progress', e => {
+      if (e.lengthComputable) {
+        const elapsed = (performance.now() - t0) / 1000;
+        const mbps = (e.loaded * 8) / (elapsed * 1e6);
+        setTargetSpeed(mbps);
+        setProgress(e.loaded / e.total, '#a78bfa');
+      }
+    });
+
+    xhr.addEventListener('load',  () => {
+      const elapsed = (performance.now() - t0) / 1000;
+      resolve((UPLOAD_BYTES * 8) / (elapsed * 1e6));
+    });
+    xhr.addEventListener('error', () => reject(new Error('Upload error')));
+    xhr.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })));
+    signal.addEventListener('abort', () => xhr.abort());
+
+    xhr.open('POST', `https://speed.cloudflare.com/__up?r=${Math.random()}`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.send(blob);
+  });
+}
+
+// ─── ГЛАВНЫЙ ТЕСТ ─────────────────────────────────────────────
+async function runTest() {
+  abortController = new AbortController();
+  const signal = abortController.signal;
+
+  phase = 'running';
+  setBtn('running');
+  resetUI();
+  animFrame = requestAnimationFrame(animateSpeed);
+
+  try {
+    // ── PING
+    setPhaseLabel('Измеряю задержку...', true);
+    setArcColor('#38bdf8');
+    const { ping, jitter } = await measurePing(signal);
+    activateCard('ping',   'ping-color');
+    activateCard('jitter', 'jitter-color');
+    setCardValue('ping',   ping.toFixed(1));
+    setCardValue('jitter', jitter.toFixed(1));
+
+    // ── DOWNLOAD
+    setPhaseLabel('Измеряю скачивание...', true);
+    setArcColor('#38bdf8');
+    setTargetSpeed(0); setProgress(0);
+    activateCard('down', 'down-color');
+    const download = await measureDownload(signal);
+    setCardValue('down', download.toFixed(1));
+    setTargetSpeed(0);
+
+    // ── UPLOAD
+    setPhaseLabel('Измеряю загрузку...', true);
+    setArcColor('#a78bfa');
+    setTargetSpeed(0); setProgress(0);
+    activateCard('up', 'up-color');
+    const upload = await measureUpload(signal);
+    setCardValue('up', upload.toFixed(1));
+    setTargetSpeed(0);
+
+    // ── DONE
+    phase = 'done';
+    setPhaseLabel('Тест завершён');
+    setProgress(0);
+    setBtn('done');
+
+  } catch(e) {
+    cancelAnimationFrame(animFrame);
+    setTargetSpeed(0); displaySpeed = 0;
+    setNeedle(0);
+    document.getElementById('speed-val').textContent = '0';
+    setProgress(0);
+    showPing(false);
+
+    if (e.name === 'AbortError') {
+      phase = 'idle';
+      setPhaseLabel('Остановлено');
+      setBtn('idle');
+    } else {
+      phase = 'idle';
+      showError('Ошибка соединения. Проверьте интернет и попробуйте снова.');
+      setPhaseLabel('Ошибка');
+      setBtn('idle');
+    }
+  }
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ─── Init ─────────────────────────────────────────────────────
+initSpeedometer();
+</script>
+</body>
+</html>
